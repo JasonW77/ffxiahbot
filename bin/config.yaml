@@ -7,8 +7,8 @@ use_selling_rates: false
 
 # sql
 hostname: 127.0.0.1
-database: xidb
-username: xi
-password: password
+database: xi
+username: jason
+password: dadjokes
 port: 3306
 fail: true
