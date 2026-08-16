@@ -9,6 +9,13 @@ from sqlalchemy.exc import OperationalError
 from ffxiahbot.database import Database
 
 EXPECTED_TABLE_NAMES: set[str] = {"auction_house"}
+POPULATED_TABLE_NAMES: set[str] = {
+    "auction_house",
+    "char_inventory",
+    "delivery_box",
+    "item_basic",
+    "ahbot_unlocked_items",
+}
 
 
 def test_real_connection(real_db: Database):
@@ -23,4 +30,4 @@ def test_fake_connection(fake_db: Database):
 
 
 def test_populated_fake_db(populated_fake_db: Database):
-    assert set(inspect(populated_fake_db.engine).get_table_names()) == EXPECTED_TABLE_NAMES
+    assert set(inspect(populated_fake_db.engine).get_table_names()) == POPULATED_TABLE_NAMES

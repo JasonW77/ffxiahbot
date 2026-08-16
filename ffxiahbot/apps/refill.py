@@ -58,5 +58,9 @@ def main(
 
     if no_prompt or confirm("Restock all items?", abort=True, show_default=True):
         logger.info("restocking...")
-        manager.restock_items(item_list=item_list, use_selling_rates=config.use_selling_rates)
+        manager.restock_items(
+            item_list=item_list,
+            use_selling_rates=config.use_selling_rates,
+            unlocked_only=config.stock_unlocked_only,
+        )
         logger.info("exit after restock")

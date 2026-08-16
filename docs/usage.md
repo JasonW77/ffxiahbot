@@ -41,6 +41,7 @@ tick: 30 # seconds between buying
 restock: 3600 # seconds between selling
 use_buying_rates: false  # Only buy items a fraction of the time?
 use_selling_rates: false  # Only sell items a fraction of the time?
+stock_unlocked_only: true  # Only restock items a player has possessed
 
 # sql
 hostname: 127.0.0.1 # SQL parameter
@@ -50,6 +51,12 @@ password: root # SQL parameter
 port: 3306 # SQL parameter
 fail: true # fail on SQL database errors?
 ```
+
+When `stock_unlocked_only` is true, the bot only restocks items a player has possessed
+(inventory, delivery box, or a player AH listing/sale). Unlistable items (`NoAuction` or
+AH category none) are ignored. Unlocks are stored in `ahbot_unlocked_items` so an item
+stays stocked after you use the last copy. Each restock also removes bot listings and
+fake history for items that are still locked.
 
 ## Running the CLI
 

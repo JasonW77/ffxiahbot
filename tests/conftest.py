@@ -7,21 +7,27 @@ import pandas as pd
 import pytest
 
 from ffxiahbot.database import Database
-from ffxiahbot.tables.auctionhouse import AuctionHouse
+from ffxiahbot.tables import AuctionHouse, CharInventory, DeliveryBox, ItemBasic, UnlockedItem
 from ffxiahbot.tables.base import Base
 
 
 @pytest.fixture(scope="function")
-def db_path() -> Path:
-    return Path(__file__).parent.joinpath("test.db")
+def db_path(tmp_path: Path) -> Path:
+    return tmp_path / "test.db"
 
 
 @pytest.fixture(scope="function")
 def fake_db(db_path: Path) -> Database:
     assert AuctionHouse is not None
+    assert CharInventory is not None
+    assert DeliveryBox is not None
+    assert ItemBasic is not None
+    assert UnlockedItem is not None
     logging.getLogger("sqlalchemy.pool").setLevel(logging.DEBUG)
     logging.getLogger("sqlalchemy.engine").setLevel(logging.INFO)
-    yield Database.sqlite(database=str(db_path))
+    db = Database.sqlite(database=str(db_path))
+    yield db
+    db.engine.dispose()
     db_path.unlink(missing_ok=True)
 
 

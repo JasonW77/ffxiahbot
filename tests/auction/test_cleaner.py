@@ -48,3 +48,25 @@ def test_clear_for_seller(populated_fake_db: Database, transactions: tuple[AHR, 
         assert session.query(AuctionHouse).count() == 2
         assert session.query(AuctionHouse).filter(AuctionHouse.seller == 1).count() == 0
         assert session.query(AuctionHouse).filter(AuctionHouse.seller == 2).count() == 2
+
+
+def test_clear_locked_bot_stock(populated_fake_db: Database) -> None:
+    setup_ah_transactions(
+        populated_fake_db,
+        AHR(seller=0, seller_name="X", itemid=1, stack=0, sale=0, sell_date=None, buyer_name=None, price=100),
+        AHR(seller=0, seller_name="X", itemid=2, stack=0, sale=0, sell_date=None, buyer_name=None, price=100),
+        AHR(seller=0, seller_name="X", itemid=2, stack=0, sale=100, sell_date=R, buyer_name="X", price=100),
+        AHR(seller=0, seller_name="X", itemid=2, stack=0, sale=100, sell_date=R, buyer_name="Player", price=100),
+        AHR(seller=1, seller_name="A", itemid=2, stack=0, sale=0, sell_date=None, buyer_name=None, price=100),
+    )
+    cleaner = Cleaner(populated_fake_db, rollback=True, fail=True)
+    deleted = cleaner.clear_locked_bot_stock(seller=0, seller_name="X", unlocked_itemids={1})
+    assert deleted == 2
+
+    with populated_fake_db.scoped_session() as session:
+        rows = session.query(AuctionHouse).order_by(AuctionHouse.id).all()
+        assert [(row.itemid, row.seller, row.sale, row.buyer_name) for row in rows] == [
+            (1, 0, 0, None),
+            (2, 0, 100, "Player"),
+            (2, 1, 0, None),
+        ]

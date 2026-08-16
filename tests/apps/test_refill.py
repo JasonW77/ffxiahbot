@@ -14,7 +14,7 @@ from ffxiahbot.tables.auctionhouse import AuctionHouse
 
 @pytest.fixture
 def config() -> Config:
-    return Config()
+    return Config(stock_unlocked_only=False)
 
 
 @pytest.fixture
@@ -57,38 +57,44 @@ def test_main(
     with populated_fake_db.scoped_session() as session:
         for itemid, item in item_list.items.items():
             assert (
-                session.query(AuctionHouse)
+                session
+                .query(AuctionHouse)
                 .filter(AuctionHouse.itemid == itemid, AuctionHouse.stack == 0, AuctionHouse.sale != 0)
                 .count()
                 == 1
             )
             assert (
-                session.query(AuctionHouse)
+                session
+                .query(AuctionHouse)
                 .filter(AuctionHouse.itemid == itemid, AuctionHouse.stack == 1, AuctionHouse.sale != 0)
                 .count()
                 == 1
             )
             assert (
-                session.query(AuctionHouse)
+                session
+                .query(AuctionHouse)
                 .filter(AuctionHouse.itemid == itemid, AuctionHouse.stack == 0, AuctionHouse.sale == 0)
                 .count()
                 == item.stock_single
             )
             assert (
-                session.query(AuctionHouse)
+                session
+                .query(AuctionHouse)
                 .filter(AuctionHouse.itemid == itemid, AuctionHouse.stack == 1, AuctionHouse.sale == 0)
                 .count()
                 == item.stock_stacks
             )
             assert (
-                session.query(AuctionHouse)
+                session
+                .query(AuctionHouse)
                 .filter(AuctionHouse.itemid == itemid, AuctionHouse.stack == 0, AuctionHouse.sale == 0)
                 .first()
                 .price
                 == item.price_single
             )
             assert (
-                session.query(AuctionHouse)
+                session
+                .query(AuctionHouse)
                 .filter(AuctionHouse.itemid == itemid, AuctionHouse.stack == 1, AuctionHouse.sale == 0)
                 .first()
                 .price

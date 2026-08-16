@@ -90,7 +90,11 @@ def main(
     if sell_items:
         sell_kwargs: dict[str, Any] = {} if not restock_immediately else {"next_run_time": datetime.now().astimezone()}
         scheduler.add_job(
-            lambda: manager.restock_items(item_list=item_list, use_selling_rates=config.use_selling_rates),
+            lambda: manager.restock_items(
+                item_list=item_list,
+                use_selling_rates=config.use_selling_rates,
+                unlocked_only=config.stock_unlocked_only,
+            ),
             trigger="interval",
             id="restock_items",
             seconds=config.restock,

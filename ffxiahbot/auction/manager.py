@@ -14,6 +14,7 @@ from ffxiahbot.auction.browser import Browser
 from ffxiahbot.auction.buyer import Buyer
 from ffxiahbot.auction.cleaner import Cleaner
 from ffxiahbot.auction.seller import Seller
+from ffxiahbot.auction.unlocker import Unlocker
 from ffxiahbot.auction.worker import Worker
 from ffxiahbot.common import progress_bar
 from ffxiahbot.database import Database
@@ -38,6 +39,8 @@ class Manager(Worker):
     seller: Seller
     #: A worker to purchase items.
     buyer: Buyer
+    #: A worker to unlock restock from player possessions.
+    unlocker: Unlocker
 
     @classmethod
     def create_database_and_manager(
@@ -98,6 +101,7 @@ class Manager(Worker):
             cleaner=Cleaner(db=db, rollback=rollback, fail=fail),
             seller=Seller(db=db, rollback=rollback, fail=fail, seller=0, seller_name=name),
             buyer=Buyer(db=db, rollback=rollback, fail=fail, buyer_name=name),
+            unlocker=Unlocker(db=db, rollback=rollback, fail=fail, seller=0),
             rollback=rollback,
             fail=fail,
         )
@@ -205,17 +209,36 @@ class Manager(Worker):
             self.add_to_blacklist(row.id)
             return False
 
-    def restock_items(self, item_list: ItemList, use_selling_rates: bool = False) -> None:
+    def restock_items(
+        self,
+        item_list: ItemList,
+        use_selling_rates: bool = False,
+        unlocked_only: bool = False,
+    ) -> None:
         """
         The main restock loop.
 
         Args:
             item_list: Item data.
             use_selling_rates: If True, only restock items at their selling rate.
+            unlocked_only: If True, only restock items a player has possessed.
         """
+        unlocked: set[int] | None = None
+        if unlocked_only:
+            unlocked = self.unlocker.refresh()
+            self.cleaner.clear_locked_bot_stock(
+                seller=self.seller.seller,
+                seller_name=self.seller.seller_name,
+                unlocked_itemids=unlocked,
+            )
+
         # loop over items
         with progress_bar("[red]Restocking Items...", total=len(item_list)) as (progress, task):
             for item in item_list.items.values():
+                if unlocked is not None and item.itemid not in unlocked:
+                    progress.update(task, advance=1)
+                    continue
+
                 # singles
                 if item.sell_single and item.price_single > 0:
                     self._sell_item(

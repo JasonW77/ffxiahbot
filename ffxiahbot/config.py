@@ -26,6 +26,9 @@ class Config(BaseModel):
     restock: int = Field(default=3600)  # Restock interval (seconds)
     use_buying_rates: bool = Field(default=False)  # Only buy items a fraction of the time?
     use_selling_rates: bool = Field(default=False)  # Only sell items a fraction of the time?
+    stock_unlocked_only: bool = Field(
+        default=True
+    )  # Only restock items a player has possessed (inventory, delivery box, or player AH rows)
 
     # Database
     hostname: str = Field(default="127.0.0.1")  # SQL address
