@@ -1,0 +1,16 @@
+---
+description: ffxiahbot Python conventions
+globs: "**/*.py"
+alwaysApply: false
+---
+
+# ffxiahbot
+
+CLI auction-house bot for LSB (`broker`, `clear`, `refill`, `scrub`). Python 3.13+, uv, Ruff line length 120, mypy on `ffxiahbot/`.
+
+- Absolute imports (`from ffxiahbot...`).
+- Pydantic config: `extra = "forbid"`. Passwords are `SecretStr`.
+- ORM tables in `ffxiahbot/tables/` map LSB MariaDB (`auction_house`, etc.).
+- Tests use SQLite fixtures in `tests/conftest.py`. Prefer `--use-sqlite-db` over a live server DB.
+- Do not commit `bin/config.yaml` secrets or live `ahbot.log`.
+- Prefer `--use-sqlite-db` in tests. Do not SSH or touch production AH tables unless asked. Live deploy uses the personal `ssh-live` skill.
