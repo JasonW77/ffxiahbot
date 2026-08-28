@@ -7,7 +7,7 @@ from ffxiahbot.tables.item_basic import GIL_ITEM_ID, NO_AUCTION_FLAG, ItemBasic
 from ffxiahbot.tables.unlocked import UnlockedItem
 
 
-def test_refresh_unlocks_inventory_delivery_box_and_player_ah(populated_fake_db: Database) -> None:
+def test_refresh_unlocks_active_player_listings_only(populated_fake_db: Database) -> None:
     with populated_fake_db.scoped_session() as session:
         session.add(ItemBasic(itemid=10, flags=0, ah=33))
         session.add(ItemBasic(itemid=11, flags=0, ah=34))
@@ -39,26 +39,48 @@ def test_refresh_unlocks_inventory_delivery_box_and_player_ah(populated_fake_db:
                 price=100,
             )
         )
+        session.add(
+            AuctionHouse(
+                itemid=10,
+                stack=0,
+                seller=1,
+                seller_name="Player",
+                date=1,
+                price=100,
+                sale=100,
+                sell_date=2,
+                buyer_name="Buyer",
+            )
+        )
 
     unlocker = Unlocker(db=populated_fake_db, rollback=True, fail=True, seller=0)
     unlocked = unlocker.refresh()
-    assert unlocked == {10, 11, 12}
+    assert unlocked == {12}
 
     unlocked_again = unlocker.refresh()
-    assert unlocked_again == {10, 11, 12}
+    assert unlocked_again == {12}
     with populated_fake_db.scoped_session() as session:
-        assert session.query(UnlockedItem).count() == 3
+        assert session.query(UnlockedItem).count() == 1
 
 
-def test_refresh_keeps_unlocks_after_inventory_cleared(populated_fake_db: Database) -> None:
+def test_refresh_keeps_unlocks_after_listing_removed(populated_fake_db: Database) -> None:
     with populated_fake_db.scoped_session() as session:
         session.add(ItemBasic(itemid=10, flags=0, ah=33))
-        session.add(CharInventory(charid=1, location=0, slot=1, itemid=10, quantity=1))
+        session.add(
+            AuctionHouse(
+                itemid=10,
+                stack=0,
+                seller=1,
+                seller_name="Player",
+                date=1,
+                price=100,
+            )
+        )
 
     unlocker = Unlocker(db=populated_fake_db, rollback=True, fail=True, seller=0)
     assert unlocker.refresh() == {10}
 
     with populated_fake_db.scoped_session() as session:
-        session.query(CharInventory).delete()
+        session.query(AuctionHouse).delete()
 
     assert unlocker.refresh() == {10}

@@ -7,8 +7,6 @@ from ffxiahbot import timeutils
 from ffxiahbot.auction.worker import Worker
 from ffxiahbot.logutils import logger
 from ffxiahbot.tables.auctionhouse import AuctionHouse
-from ffxiahbot.tables.char_inventory import CharInventory
-from ffxiahbot.tables.delivery_box import DeliveryBox
 from ffxiahbot.tables.item_basic import AH_CATEGORY_NONE, GIL_ITEM_ID, NO_AUCTION_FLAG, ItemBasic
 from ffxiahbot.tables.unlocked import UnlockedItem
 
@@ -16,7 +14,9 @@ from ffxiahbot.tables.unlocked import UnlockedItem
 @dataclass(frozen=True)
 class Unlocker(Worker):
     """
-    Track which items players have possessed so the bot only restocks those.
+    Track which items players have listed on the AH so the bot only restocks those.
+
+    Unlocks persist in ahbot_unlocked_items after the listing is removed.
     """
 
     #: Auction house seller id used by the bot. Player rows use a different seller id.
@@ -30,16 +30,16 @@ class Unlocker(Worker):
 
     def refresh(self) -> set[int]:
         """
-        Discover possessed auctionable items, persist them, and return the full unlock set.
+        Discover active player AH listings, persist new unlocks, and return the full unlock set.
         """
         self.ensure_table()
-        possessed = self.discover_possessed_itemids()
-        auctionable = self.filter_auctionable(possessed)
+        listed = self.discover_active_player_listings()
+        auctionable = self.filter_auctionable(listed)
         newly_unlocked = self.persist_unlocks(auctionable)
         unlocked = self.get_unlocked_itemids()
         logger.info(
-            "unlocks: possessed=%d auctionable=%d newly_unlocked=%d total_unlocked=%d",
-            len(possessed),
+            "unlocks: listed=%d auctionable=%d newly_unlocked=%d total_unlocked=%d",
+            len(listed),
             len(auctionable),
             len(newly_unlocked),
             len(unlocked),
@@ -48,46 +48,26 @@ class Unlocker(Worker):
             logger.info("newly unlocked itemids: %s", ", ".join(str(i) for i in sorted(newly_unlocked)))
         return unlocked
 
-    def discover_possessed_itemids(self) -> set[int]:
+    def discover_active_player_listings(self) -> set[int]:
         """
-        Item ids currently in player inventory, delivery box, or player AH rows.
+        Item ids on active player auction house listings (not bot, not sold history rows).
         """
-        itemids: set[int] = set()
         with self.scoped_session() as session:
-            itemids.update(
-                row[0]
-                for row in session
-                .query(CharInventory.itemid)
-                .filter(
-                    CharInventory.quantity > 0,
-                    CharInventory.itemid != GIL_ITEM_ID,
-                    CharInventory.itemid != 0,
-                )
-                .distinct()
-            )
-            itemids.update(
-                row[0]
-                for row in session
-                .query(DeliveryBox.itemid)
-                .filter(
-                    DeliveryBox.quantity > 0,
-                    DeliveryBox.itemid != GIL_ITEM_ID,
-                    DeliveryBox.itemid != 0,
-                )
-                .distinct()
-            )
-            itemids.update(
-                row[0]
-                for row in session
+            rows = (
+                session
                 .query(AuctionHouse.itemid)
                 .filter(
                     AuctionHouse.seller != self.seller,
-                    AuctionHouse.itemid != 0,
+                    AuctionHouse.seller != 0,
+                    AuctionHouse.sale == 0,
+                    AuctionHouse.sell_date == 0,
                     AuctionHouse.itemid != GIL_ITEM_ID,
+                    AuctionHouse.itemid != 0,
                 )
                 .distinct()
+                .all()
             )
-        return itemids
+            return {row[0] for row in rows}
 
     def filter_auctionable(self, itemids: set[int]) -> set[int]:
         """

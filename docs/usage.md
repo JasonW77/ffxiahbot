@@ -52,11 +52,15 @@ port: 3306 # SQL parameter
 fail: true # fail on SQL database errors?
 ```
 
-When `stock_unlocked_only` is true, the bot only restocks items a player has possessed
-(inventory, delivery box, or a player AH listing/sale). Unlistable items (`NoAuction` or
-AH category none) are ignored. Unlocks are stored in `ahbot_unlocked_items` so an item
-stays stocked after you use the last copy. Each restock also removes bot listings and
-fake history for items that are still locked.
+When `stock_unlocked_only` is true, the bot only restocks items a player has **actively listed**
+on the auction house (`sale = 0`, `sell_date = 0`, seller is a player). Inventory and delivery
+box do not unlock items. Unlocks are stored in `ahbot_unlocked_items` permanently after the
+first listing. Each restock also removes bot listings and fake history for items that are still
+locked.
+
+Gear, scrolls, and furnishings use random per-restock listing caps (1–5, 1–5, and 1–3).
+Materials, consumables, ammo, and ninja tools use the stock counts from `items.csv` (typically
+10 singles / 20 stacks).
 
 ## Running the CLI
 

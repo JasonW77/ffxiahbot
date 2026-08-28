@@ -14,6 +14,7 @@ from ffxiahbot.auction.browser import Browser
 from ffxiahbot.auction.buyer import Buyer
 from ffxiahbot.auction.cleaner import Cleaner
 from ffxiahbot.auction.seller import Seller
+from ffxiahbot.auction.stock_policy import effective_stock
 from ffxiahbot.auction.unlocker import Unlocker
 from ffxiahbot.auction.worker import Worker
 from ffxiahbot.common import progress_bar
@@ -21,6 +22,7 @@ from ffxiahbot.database import Database
 from ffxiahbot.itemlist import ItemList
 from ffxiahbot.logutils import capture, logger
 from ffxiahbot.tables.auctionhouse import AuctionHouse
+from ffxiahbot.tables.item_basic import ItemBasic
 
 
 @dataclass(frozen=True)
@@ -39,7 +41,7 @@ class Manager(Worker):
     seller: Seller
     #: A worker to purchase items.
     buyer: Buyer
-    #: A worker to unlock restock from player possessions.
+    #: A worker to unlock restock from player AH listings.
     unlocker: Unlocker
 
     @classmethod
@@ -221,7 +223,7 @@ class Manager(Worker):
         Args:
             item_list: Item data.
             use_selling_rates: If True, only restock items at their selling rate.
-            unlocked_only: If True, only restock items a player has possessed.
+            unlocked_only: If True, only restock items a player has listed on the AH.
         """
         unlocked: set[int] | None = None
         if unlocked_only:
@@ -232,6 +234,8 @@ class Manager(Worker):
                 unlocked_itemids=unlocked,
             )
 
+        ah_categories = self._load_ah_categories(item_list)
+
         # loop over items
         with progress_bar("[red]Restocking Items...", total=len(item_list)) as (progress, task):
             for item in item_list.items.values():
@@ -239,13 +243,15 @@ class Manager(Worker):
                     progress.update(task, advance=1)
                     continue
 
+                ah_category = ah_categories.get(item.itemid)
+
                 # singles
                 if item.sell_single and item.price_single > 0:
                     self._sell_item(
                         item.itemid,
                         stack=False,
                         price=item.price_single,
-                        stock=item.stock_single,
+                        stock=effective_stock(item.stock_single, ah_category),
                         rate=None if not use_selling_rates else item.sell_rate_single,
                     )
                     progress.update(task, advance=0.5)
@@ -256,10 +262,22 @@ class Manager(Worker):
                         item.itemid,
                         stack=True,
                         price=item.price_stacks,
-                        stock=item.stock_stacks,
+                        stock=effective_stock(item.stock_stacks, ah_category),
                         rate=None if not use_selling_rates else item.sell_rate_stacks,
                     )
                     progress.update(task, advance=0.5)
+
+    def _load_ah_categories(self, item_list: ItemList) -> dict[int, int]:
+        """
+        Map item id to auction house category for stock cap rules.
+        """
+        itemids = list(item_list.items.keys())
+        if not itemids:
+            return {}
+
+        with self.scoped_session() as session:
+            rows = session.query(ItemBasic.itemid, ItemBasic.ah).filter(ItemBasic.itemid.in_(itemids)).all()
+            return {row[0]: row[1] for row in rows}
 
     @property
     def _sell_time(self) -> int:

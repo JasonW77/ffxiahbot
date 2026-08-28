@@ -167,66 +167,81 @@ def test_restock_items(
             assert singles_rows.count() == singles_stock
 
 
-def _count_stock(db: Database, itemid: int, stack: bool, sale: int = 0) -> int:
+def _count_stock(db: Database, itemid: int, stack: bool, sale: int = 0, seller: int | None = None) -> int:
     with db.scoped_session() as session:
-        return (
-            session
-            .query(AuctionHouse)
-            .filter(AuctionHouse.itemid == itemid, AuctionHouse.stack == int(stack), AuctionHouse.sale == sale)
-            .count()
+        query = session.query(AuctionHouse).filter(
+            AuctionHouse.itemid == itemid,
+            AuctionHouse.stack == int(stack),
+            AuctionHouse.sale == sale,
         )
+        if seller is not None:
+            query = query.filter(AuctionHouse.seller == seller)
+        return query.count()
 
 
-def test_restock_unlocked_only_stocks_possessed_auctionable_items(
+def test_restock_unlocked_only_stocks_listed_auctionable_items(
     populated_fake_db: Database,
     item_list: ItemList,
 ) -> None:
-    from ffxiahbot.tables.char_inventory import CharInventory
     from ffxiahbot.tables.item_basic import ItemBasic
 
     with populated_fake_db.scoped_session() as session:
         session.add(ItemBasic(itemid=1, flags=0, ah=33))
         session.add(ItemBasic(itemid=2, flags=64, ah=33))
-        session.add(CharInventory(charid=1, location=0, slot=1, itemid=1, quantity=1))
-        session.add(CharInventory(charid=1, location=0, slot=2, itemid=2, quantity=1))
+        session.add(
+            AuctionHouse(
+                itemid=1,
+                stack=0,
+                seller=1,
+                seller_name="Player",
+                date=1,
+                price=100,
+            )
+        )
 
     manager = Manager.from_db(populated_fake_db, name="X", rollback=True, fail=True)
     manager.restock_items(item_list, unlocked_only=True)
 
-    assert _count_stock(populated_fake_db, 1, stack=False) == 2
-    assert _count_stock(populated_fake_db, 1, stack=True) == 4
-    assert _count_stock(populated_fake_db, 2, stack=False) == 0
-    assert _count_stock(populated_fake_db, 2, stack=True) == 0
+    assert _count_stock(populated_fake_db, 1, stack=False, seller=0) == 2
+    assert _count_stock(populated_fake_db, 1, stack=True, seller=0) == 4
+    assert _count_stock(populated_fake_db, 2, stack=False, seller=0) == 0
+    assert _count_stock(populated_fake_db, 2, stack=True, seller=0) == 0
 
 
-def test_restock_unlocked_only_persists_after_item_leaves_inventory(
+def test_restock_unlocked_only_persists_after_listing_removed(
     populated_fake_db: Database,
     item_list: ItemList,
 ) -> None:
-    from ffxiahbot.tables.char_inventory import CharInventory
     from ffxiahbot.tables.item_basic import ItemBasic
 
     with populated_fake_db.scoped_session() as session:
         session.add(ItemBasic(itemid=1, flags=0, ah=33))
-        session.add(CharInventory(charid=1, location=0, slot=1, itemid=1, quantity=1))
+        session.add(
+            AuctionHouse(
+                itemid=1,
+                stack=0,
+                seller=1,
+                seller_name="Player",
+                date=1,
+                price=100,
+            )
+        )
 
     manager = Manager.from_db(populated_fake_db, name="X", rollback=True, fail=True)
     manager.restock_items(item_list, unlocked_only=True)
 
     with populated_fake_db.scoped_session() as session:
-        session.query(CharInventory).delete()
         session.query(AuctionHouse).delete()
 
     manager.restock_items(item_list, unlocked_only=True)
-    assert _count_stock(populated_fake_db, 1, stack=False) == 2
-    assert _count_stock(populated_fake_db, 1, stack=True) == 4
+    assert _count_stock(populated_fake_db, 1, stack=False, seller=0) == 2
+    assert _count_stock(populated_fake_db, 1, stack=True, seller=0) == 4
 
 
 def test_restock_unlocked_only_wipes_locked_bot_stock(
     populated_fake_db: Database,
     item_list: ItemList,
 ) -> None:
-    from ffxiahbot.tables.char_inventory import CharInventory
     from ffxiahbot.tables.item_basic import ItemBasic
 
     setup_ah_transactions(
@@ -239,13 +254,22 @@ def test_restock_unlocked_only_wipes_locked_bot_stock(
 
     with populated_fake_db.scoped_session() as session:
         session.add(ItemBasic(itemid=1, flags=0, ah=33))
-        session.add(CharInventory(charid=1, location=0, slot=1, itemid=1, quantity=1))
+        session.add(
+            AuctionHouse(
+                itemid=1,
+                stack=0,
+                seller=1,
+                seller_name="Player",
+                date=1,
+                price=100,
+            )
+        )
 
     manager = Manager.from_db(populated_fake_db, name="X", rollback=True, fail=True)
     manager.restock_items(item_list, unlocked_only=True)
 
-    assert _count_stock(populated_fake_db, 1, stack=False) == 2
-    assert _count_stock(populated_fake_db, 2, stack=False) == 0
+    assert _count_stock(populated_fake_db, 1, stack=False, seller=0) == 2
+    assert _count_stock(populated_fake_db, 2, stack=False, seller=0) == 0
     with populated_fake_db.scoped_session() as session:
         leftover_item2 = session.query(AuctionHouse).filter(AuctionHouse.itemid == 2).all()
         assert len(leftover_item2) == 1
