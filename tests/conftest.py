@@ -8,6 +8,7 @@ import pytest
 
 from ffxiahbot.database import Database
 from ffxiahbot.tables import AuctionHouse, CharInventory, DeliveryBox, ItemBasic, UnlockedItem
+from ffxiahbot.tables.item_equipment import ItemEquipment  # noqa: F401
 from ffxiahbot.tables.base import Base
 
 
@@ -23,6 +24,7 @@ def fake_db(db_path: Path) -> Database:
     assert DeliveryBox is not None
     assert ItemBasic is not None
     assert UnlockedItem is not None
+    assert ItemEquipment is not None
     logging.getLogger("sqlalchemy.pool").setLevel(logging.DEBUG)
     logging.getLogger("sqlalchemy.engine").setLevel(logging.INFO)
     db = Database.sqlite(database=str(db_path))

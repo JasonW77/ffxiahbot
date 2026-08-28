@@ -41,7 +41,9 @@ tick: 30 # seconds between buying
 restock: 3600 # seconds between selling
 use_buying_rates: false  # Only buy items a fraction of the time?
 use_selling_rates: false  # Only sell items a fraction of the time?
-stock_unlocked_only: true  # Only restock items a player has possessed
+stock_unlocked_only: true  # Only restock items a player has actively listed on the AH
+max_item_level: 75          # Skip gear above this item_equipment.level (null to disable)
+item_csv: items75.csv        # Default CSV for broker/refill (relative to config.yaml)
 
 # sql
 hostname: 127.0.0.1 # SQL parameter
@@ -59,8 +61,11 @@ first listing. Each restock also removes bot listings and fake history for items
 locked.
 
 Gear, scrolls, and furnishings use random per-restock listing caps (1–5, 1–5, and 1–3).
-Materials, consumables, ammo, and ninja tools use the stock counts from `items.csv` (typically
+Materials, consumables, ammo, and ninja tools use the stock counts from the item CSV (typically
 10 singles / 20 stacks).
+
+When `max_item_level` is set, unlock and restock skip gear with a higher `item_equipment.level`.
+Use `item_csv: items75.csv` for a pre-filtered allowlist on Classic 75 servers.
 
 ## Running the CLI
 

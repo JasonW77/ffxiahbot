@@ -85,6 +85,7 @@ class Manager(Worker):
         fail: bool = True,
         rollback: bool = True,
         blacklist: set[int] | None = None,
+        max_item_level: int | None = None,
     ) -> Manager:
         """
         Create manager from database.
@@ -95,6 +96,7 @@ class Manager(Worker):
             fail: If True, raise exceptions.
             rollback: If True, rollback transactions.
             blacklist: Auction House row ids to ignore.
+            max_item_level: Skip unlock/restock for gear above this level.
         """
         return cls(
             db=db,
@@ -103,7 +105,13 @@ class Manager(Worker):
             cleaner=Cleaner(db=db, rollback=rollback, fail=fail),
             seller=Seller(db=db, rollback=rollback, fail=fail, seller=0, seller_name=name),
             buyer=Buyer(db=db, rollback=rollback, fail=fail, buyer_name=name),
-            unlocker=Unlocker(db=db, rollback=rollback, fail=fail, seller=0),
+            unlocker=Unlocker(
+                db=db,
+                rollback=rollback,
+                fail=fail,
+                seller=0,
+                max_item_level=max_item_level,
+            ),
             rollback=rollback,
             fail=fail,
         )

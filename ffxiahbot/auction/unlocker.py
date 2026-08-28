@@ -4,6 +4,7 @@ import datetime
 from dataclasses import dataclass
 
 from ffxiahbot import timeutils
+from ffxiahbot.auction.level_filter import filter_itemids_by_max_level
 from ffxiahbot.auction.worker import Worker
 from ffxiahbot.logutils import logger
 from ffxiahbot.tables.auctionhouse import AuctionHouse
@@ -21,6 +22,8 @@ class Unlocker(Worker):
 
     #: Auction house seller id used by the bot. Player rows use a different seller id.
     seller: int
+    #: Skip gear above this item_equipment.level (None = no level filter).
+    max_item_level: int | None = None
 
     def ensure_table(self) -> None:
         """
@@ -35,8 +38,9 @@ class Unlocker(Worker):
         self.ensure_table()
         listed = self.discover_active_player_listings()
         auctionable = self.filter_auctionable(listed)
+        auctionable = self.filter_by_max_level(auctionable)
         newly_unlocked = self.persist_unlocks(auctionable)
-        unlocked = self.get_unlocked_itemids()
+        unlocked = self.filter_by_max_level(self.get_unlocked_itemids())
         logger.info(
             "unlocks: listed=%d auctionable=%d newly_unlocked=%d total_unlocked=%d",
             len(listed),
@@ -88,6 +92,16 @@ class Unlocker(Worker):
                 .all()
             )
             return {row[0] for row in rows}
+
+    def filter_by_max_level(self, itemids: set[int]) -> set[int]:
+        """
+        Drop gear above max_item_level.
+        """
+        if self.max_item_level is None or not itemids:
+            return itemids
+
+        with self.scoped_session() as session:
+            return filter_itemids_by_max_level(session, itemids, self.max_item_level)
 
     def persist_unlocks(self, itemids: set[int]) -> set[int]:
         """

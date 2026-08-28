@@ -28,7 +28,15 @@ class Config(BaseModel):
     use_selling_rates: bool = Field(default=False)  # Only sell items a fraction of the time?
     stock_unlocked_only: bool = Field(
         default=True
-    )  # Only restock items a player has possessed (inventory, delivery box, or player AH rows)
+    )  # Only restock items a player has actively listed on the AH
+    max_item_level: int | None = Field(
+        default=75,
+        description="Skip gear above this item_equipment.level (None disables the filter).",
+    )
+    item_csv: str = Field(
+        default="items.csv",
+        description="Default broker/refill CSV relative to the config file directory.",
+    )
 
     # Database
     hostname: str = Field(default="127.0.0.1")  # SQL address

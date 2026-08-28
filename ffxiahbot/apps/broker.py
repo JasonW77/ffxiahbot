@@ -37,11 +37,11 @@ def main(
     from ffxiahbot.auction.manager import Manager
     from ffxiahbot.itemlist import ItemList
 
-    if inp_csvs is None:
-        inp_csvs = [Path("items.csv")]
-
     config: Config = Config.from_yaml(cfg_path)
     logger.info("%s", config.model_dump_json(indent=2))
+
+    if inp_csvs is None:
+        inp_csvs = [cfg_path.parent / config.item_csv]
 
     if not buy_items and not sell_items:
         raise RuntimeError("both buying and selling are disabled! nothing to do...")
@@ -52,6 +52,7 @@ def main(
             db=Database.sqlite(database=str(use_sqlite_db)),
             name=config.name,
             fail=config.fail,
+            max_item_level=config.max_item_level,
         )
         Base.metadata.create_all(manager.db.engine)
     else:
@@ -63,6 +64,7 @@ def main(
             port=config.port,
             name=config.name,
             fail=config.fail,
+            max_item_level=config.max_item_level,
         )
 
     # test database connection
