@@ -4,7 +4,7 @@ tick: 30
 restock: 3600
 use_buying_rates: false
 use_selling_rates: false
-stock_unlocked_only: true # Only restock items a player has possessed
+stock_unlocked_only: true # Only restock items a player has actively listed on the AH
 
 # sql
 hostname: 127.0.0.1

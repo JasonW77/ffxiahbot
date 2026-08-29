@@ -84,3 +84,14 @@ def test_refresh_keeps_unlocks_after_listing_removed(populated_fake_db: Database
         session.query(AuctionHouse).delete()
 
     assert unlocker.refresh() == {10}
+
+
+def test_note_listings_persists_auctionable_ids(populated_fake_db: Database) -> None:
+    with populated_fake_db.scoped_session() as session:
+        session.add(ItemBasic(itemid=10, flags=0, ah=33))
+        session.add(ItemBasic(itemid=11, flags=NO_AUCTION_FLAG, ah=33))
+
+    unlocker = Unlocker(db=populated_fake_db, rollback=True, fail=True, seller=0)
+    newly = unlocker.note_listings({10, 11})
+    assert newly == {10}
+    assert unlocker.get_unlocked_itemids() == {10}

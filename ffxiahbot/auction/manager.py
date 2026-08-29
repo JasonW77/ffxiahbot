@@ -141,9 +141,19 @@ class Manager(Worker):
                 AuctionHouse.sell_date == 0,
                 AuctionHouse.sale == 0,
             )
+            rows = list(q)
+
+            # Unlock before buying: the buy loop runs every tick but restock/unlock
+            # refresh may run hourly, so player listings can sell before unlock sees them.
+            player_itemids = {
+                row.itemid for row in rows if row.seller != 0 and row.itemid != 0
+            }
+            if player_itemids:
+                self.unlocker.note_listings(player_itemids)
+
             # loop rows
             counts: Counter[str] = Counter()
-            for row in q:
+            for row in rows:
                 if row.id in self.blacklist:
                     logger.debug("skipping blacklisted row %d", row.id)
                     counts["blacklisted"] += 1
@@ -243,37 +253,73 @@ class Manager(Worker):
             )
 
         ah_categories = self._load_ah_categories(item_list)
+        skip_counts: Counter[str] = Counter()
+        post_counts: Counter[str] = Counter()
+
+        if unlocked is not None:
+            csv_itemids = set(item_list.items.keys())
+            missing_from_csv = unlocked - csv_itemids
+            if missing_from_csv:
+                logger.warning(
+                    "unlocked but missing from CSV: %s",
+                    ", ".join(str(i) for i in sorted(missing_from_csv)),
+                )
 
         # loop over items
         with progress_bar("[red]Restocking Items...", total=len(item_list)) as (progress, task):
             for item in item_list.items.values():
                 if unlocked is not None and item.itemid not in unlocked:
+                    skip_counts["locked"] += 1
                     progress.update(task, advance=1)
                     continue
 
                 ah_category = ah_categories.get(item.itemid)
+                advanced = 0.0
 
                 # singles
                 if item.sell_single and item.price_single > 0:
-                    self._sell_item(
-                        item.itemid,
-                        stack=False,
-                        price=item.price_single,
-                        stock=effective_stock(item.stock_single, ah_category),
-                        rate=None if not use_selling_rates else item.sell_rate_single,
-                    )
-                    progress.update(task, advance=0.5)
+                    target = effective_stock(item.stock_single, ah_category)
+                    if target <= 0:
+                        skip_counts["stock_target_zero_single"] += 1
+                    else:
+                        post_counts["posted_single"] += self._sell_item(
+                            item.itemid,
+                            stack=False,
+                            price=item.price_single,
+                            stock=target,
+                            rate=None if not use_selling_rates else item.sell_rate_single,
+                        )
+                    advanced += 0.5
+                else:
+                    skip_counts["sell_single_disabled"] += 1
+                    advanced += 0.5
 
                 # stacks
                 if item.sell_stacks and item.price_stacks > 0:
-                    self._sell_item(
-                        item.itemid,
-                        stack=True,
-                        price=item.price_stacks,
-                        stock=effective_stock(item.stock_stacks, ah_category),
-                        rate=None if not use_selling_rates else item.sell_rate_stacks,
-                    )
-                    progress.update(task, advance=0.5)
+                    target = effective_stock(item.stock_stacks, ah_category)
+                    if target <= 0:
+                        skip_counts["stock_target_zero_stacks"] += 1
+                    else:
+                        post_counts["posted_stacks"] += self._sell_item(
+                            item.itemid,
+                            stack=True,
+                            price=item.price_stacks,
+                            stock=target,
+                            rate=None if not use_selling_rates else item.sell_rate_stacks,
+                        )
+                    advanced += 0.5
+                else:
+                    skip_counts["sell_stacks_disabled"] += 1
+                    advanced += 0.5
+
+                progress.update(task, advance=advanced)
+
+        if skip_counts or post_counts:
+            logger.info(
+                "restock summary: skipped=%s posted=%s",
+                dict(skip_counts),
+                dict(post_counts),
+            )
 
     def _load_ah_categories(self, item_list: ItemList) -> dict[int, int]:
         """
@@ -294,7 +340,7 @@ class Manager(Worker):
         """
         return timeutils.timestamp(datetime.datetime(2099, 1, 1))
 
-    def _sell_item(self, itemid: int, stack: bool, price: int, stock: int, rate: float | None) -> None:
+    def _sell_item(self, itemid: int, stack: bool, price: int, stock: int, rate: float | None) -> int:
         """
         Sell an item.
 
@@ -303,7 +349,12 @@ class Manager(Worker):
             stack: True if selling stacks, False if selling singles.
             price: The price to sell the item for.
             stock: The amount of items to stock.
+
+        Returns:
+            Number of new listing rows inserted.
         """
+        posted = 0
+
         # check history
         history_price = self.browser.get_price(itemid=itemid, stack=stack, seller=self.seller.seller)
 
@@ -319,3 +370,6 @@ class Manager(Worker):
             for _ in range(stock - current_stock):
                 if rate is None or random.random() <= rate:
                     self.seller.sell_item(itemid=itemid, stack=stack, date=self._sell_time, price=price, count=1)
+                    posted += 1
+
+        return posted

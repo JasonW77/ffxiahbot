@@ -103,6 +103,28 @@ class Unlocker(Worker):
         with self.scoped_session() as session:
             return filter_itemids_by_max_level(session, itemids, self.max_item_level)
 
+    def note_listings(self, itemids: set[int]) -> set[int]:
+        """
+        Persist unlocks for player-listed item ids (e.g. before the buy loop consumes them).
+
+        Returns item ids that were not already unlocked.
+        """
+        if not itemids:
+            return set()
+
+        auctionable = self.filter_auctionable(itemids)
+        auctionable = self.filter_by_max_level(auctionable)
+        newly_unlocked = self.persist_unlocks(auctionable)
+        if newly_unlocked:
+            logger.info(
+                "noted player listings: input=%d auctionable=%d newly_unlocked=%d",
+                len(itemids),
+                len(auctionable),
+                len(newly_unlocked),
+            )
+            logger.info("newly unlocked itemids: %s", ", ".join(str(i) for i in sorted(newly_unlocked)))
+        return newly_unlocked
+
     def persist_unlocks(self, itemids: set[int]) -> set[int]:
         """
         Remember item ids forever. Returns ids that were not already unlocked.

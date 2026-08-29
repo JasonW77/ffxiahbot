@@ -277,3 +277,47 @@ def test_restock_unlocked_only_wipes_locked_bot_stock(
         assert leftover_item2[0].buyer_name == "Player"
         leftover_item3 = session.query(AuctionHouse).filter(AuctionHouse.itemid == 3).one()
         assert leftover_item3.seller == 1
+
+
+def test_buy_items_unlocks_player_listings_before_purchase(
+    populated_fake_db: Database,
+    item_list: ItemList,
+) -> None:
+    from ffxiahbot.tables.item_basic import ItemBasic
+    from ffxiahbot.tables.unlocked import UnlockedItem
+
+    setup_ah_transactions(
+        populated_fake_db,
+        AHR(seller=1, seller_name="Player", itemid=1, stack=0, price=100),
+    )
+    with populated_fake_db.scoped_session() as session:
+        session.add(ItemBasic(itemid=1, flags=0, ah=33))
+
+    manager = Manager.from_db(populated_fake_db, name="X", rollback=True, fail=True)
+    manager.buy_items(item_list, use_buying_rates=False)
+
+    with populated_fake_db.scoped_session() as session:
+        assert session.query(UnlockedItem).filter(UnlockedItem.itemid == 1).count() == 1
+
+
+def test_buy_items_unlock_survives_purchase_for_restock(
+    populated_fake_db: Database,
+    item_list: ItemList,
+) -> None:
+    from ffxiahbot.tables.item_basic import ItemBasic
+    from ffxiahbot.tables.unlocked import UnlockedItem
+
+    setup_ah_transactions(
+        populated_fake_db,
+        AHR(seller=1, seller_name="Player", itemid=1, stack=0, price=100),
+    )
+    with populated_fake_db.scoped_session() as session:
+        session.add(ItemBasic(itemid=1, flags=0, ah=33))
+
+    manager = Manager.from_db(populated_fake_db, name="X", rollback=True, fail=True)
+    manager.buy_items(item_list, use_buying_rates=False)
+    manager.restock_items(item_list, unlocked_only=True)
+
+    with populated_fake_db.scoped_session() as session:
+        assert session.query(UnlockedItem).filter(UnlockedItem.itemid == 1).count() == 1
+    assert _count_stock(populated_fake_db, 1, stack=False, seller=0) == 2
